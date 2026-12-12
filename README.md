@@ -1,341 +1,347 @@
-# Arduino-KVM : déboguer un PC à distance avec une IA, à partir d'un Arduino Uno R3
+# Arduino-KVM: remote PC debugging by an AI, built from an Arduino Uno R3
 
-Un KVM IP « fait maison », dans l'esprit du PiKVM, piloté depuis un **PC propre** par `kvm.py`
-(utilisable par une IA comme Claude Code) :
+🇫🇷 [Lire en français](README.fr.md) · [⬇ Latest release](https://github.com/EGKrb/arduino-kvm/releases/latest)
 
-| Fonction | Comment |
+A homemade IP KVM in the spirit of PiKVM. A **clean PC** drives it with `kvm.py`, a command-line
+tool that an AI agent such as Claude Code can use:
+
+| Feature | How |
 |---|---|
-| Voir l'écran (BSOD, BIOS, WinRE) | dongle de capture HDMI→USB + `kvm.py snap` |
-| Clavier, y compris BIOS/UEFI | 16U2 de l'Uno reprogrammé = clavier *boot* USB |
-| Souris absolue (clic à une position) | 16U2 = souris absolue USB |
-| Bouton power / reset, extinction forcée | optocoupleurs sur le connecteur façade de la carte mère |
-| Allumée / éteinte / en veille, activité disque | optocoupleurs sur les LED POWER et HDD |
-| « L'OS répond-il encore ? » | `kvm.py alive` (bascule Verr. Num. et lit la LED renvoyée par l'OS) |
-| Clé USB virtuelle | **non** (16U2 trop petit) → vraie clé Ventoy + partage réseau |
-| Débogage noyau | à côté : KDNET (réseau) ou câble série null-modem, avec `kd` |
+| See the screen (BSOD, BIOS, WinRE) | HDMI→USB capture dongle + `kvm.py snap` |
+| Keyboard, including BIOS/UEFI | the Uno's 16U2 reprogrammed as a USB *boot* keyboard |
+| Absolute mouse (click at a position) | 16U2 = USB absolute mouse |
+| Power / reset button, forced power-off | optocouplers on the motherboard front-panel header |
+| On / off / sleep, disk activity | optocouplers on the POWER and HDD LEDs |
+| "Is the OS still responding?" | `kvm.py alive` (toggles Num Lock and reads back the LED the OS sends) |
+| Virtual USB drive | **no** (the 16U2 is too small): use a real Ventoy USB stick + a network share |
+| Kernel debugging | alongside: KDNET (network) or a null-modem serial cable, with `kd` |
 
-Si la cible est un **PC vPro** (Intel AMT), `kvm.py --amt <IP>` fait tout cela **sans Arduino ni
-dongle**, par le réseau, et ajoute une console série et une NMI : voir la [section 8](#8-sans-arduino--intel-amt-pc-vpro).
+If the target is a **vPro PC** (Intel AMT), `kvm.py --amt <IP>` does all of this **without an
+Arduino or a dongle**, over the network, and adds a serial console and an NMI: see
+[section 8](#8-without-an-arduino-intel-amt-vpro-pcs).
 
 ```
-                         ┌──────────── PC propre (IA) ─────────────┐
+                         ┌──────────── Clean PC (AI) ──────────────┐
                          │  python kvm.py ...                       │
                          └───┬────────────────────────┬─────────────┘
-                 adaptateur USB-série (CP2102)   dongle HDMI→USB (MS2109)
+                 USB-serial adapter (CP2102)     HDMI→USB dongle (MS2109)
                              │ D8/D9/GND               │
                     ┌────────▼────────┐                │
-                    │  Arduino Uno R3 │ D4,D5 ─► PC817 ─► PWR_SW / RESET_SW  (façade carte mère)
+                    │  Arduino Uno R3 │ D4,D5 ─► PC817 ─► PWR_SW / RESET_SW  (front panel)
                     │  328P  ◄─► 16U2 │ D2,D3 ◄─ PC817 ◄─ PWR_LED / HDD_LED
                     └────────┬────────┘                │
-                       USB (clavier + souris)          │ HDMI
-                             └──────► PC à déboguer ───┘
+                       USB (keyboard + mouse)          │ HDMI
+                             └──────► PC to debug ─────┘
 ```
 
-## 1. Matériel à acheter (environ 25 €)
+## 1. Shopping list (about €25)
 
-| Article | Rôle |
+| Item | Purpose |
 |---|---|
-| Dongle de capture HDMI→USB « MS2109 » (environ 10 €) | écran de la cible vers le PC propre |
-| Adaptateur USB-série **CP2102** (ou CH340 réglé sur 5 V) | liaison de commande PC propre → 328P |
-| 3 ou 4 optocoupleurs **PC817** (ou 4N35) | power, reset, LED power (+ LED disque) ; 2 suffisent, voir la variante 4N35 |
-| 2 résistances 330 Ω + 2 résistances 1 kΩ | entrées des optocoupleurs |
-| Câbles Dupont mâle-femelle, petite plaque d'essai | câblage |
-| Alimentation **7 à 12 V, jack 5,5×2,1 mm, + au centre** (recommandé) | l'Arduino reste alimenté quand la cible est éteinte ; une pile 9 V ne tient que quelques heures |
-| Clé USB avec [Ventoy](https://www.ventoy.net) (WinPE, Linux live, ISO Windows) | remplace la clé virtuelle du PiKVM |
-| (optionnel) répartiteur HDMI | garder un écran sur la cible |
+| "MS2109" HDMI→USB capture dongle (about €10) | target screen to the clean PC |
+| **CP2102** USB-serial adapter (or a CH340 set to 5 V) | control link from the clean PC to the 328P |
+| 3 or 4 **PC817** optocouplers (or 4N35) | power, reset, power LED (+ disk LED); 2 are enough, see the 4N35 variant |
+| 2 × 330 Ω + 2 × 1 kΩ resistors | optocoupler inputs |
+| Male-female Dupont wires, small breadboard | wiring |
+| **7–12 V power supply, 5.5×2.1 mm jack, centre positive** (recommended) | keeps the Arduino powered while the target is off; a 9 V battery only lasts a few hours |
+| USB stick with [Ventoy](https://www.ventoy.net) (WinPE, live Linux, Windows ISO) | replaces PiKVM's virtual drive |
+| (optional) HDMI splitter | keep a monitor on the target |
 
-> **Alimentation** : alimenté seulement par l'USB de la cible, l'Uno s'éteint avec elle quand le
-> BIOS coupe l'USB en veille (S5) et ne peut alors plus la rallumer. Avec un bloc 9 V sur le jack,
-> l'Uno R3 coupe de lui-même l'alimentation venant de l'USB et reste toujours sous tension.
-> Sinon, active « USB power in S5 / ErP désactivé » dans le BIOS de la cible.
+> **Power**: if the Uno is powered only by the target's USB, it turns off with the target when the
+> BIOS cuts USB power in S5, and then it can no longer turn the target back on. With a 9 V supply on
+> the jack, the Uno R3 switches away from USB power by itself and always stays on.
+> Otherwise, enable "USB power in S5" (or disable ErP) in the target's BIOS.
 
-## 2. Installation des outils
+## 2. Installing the tools
 
 ```powershell
 scoop install arduino-cli ffmpeg
 python -m pip install pyserial
-.\build.ps1 setup      # plateformes arduino:avr + HoodLoader2, bibliothèques HID-Project + AltSoftSerial
-.\build.ps1 compile    # vérifie que les deux firmwares compilent
+.\build.ps1 setup      # arduino:avr + HoodLoader2 platforms, HID-Project + AltSoftSerial libraries
+.\build.ps1 compile    # checks that both firmwares compile
 ```
 
-## 3. Flashage
+## 3. Flashing
 
-L'Uno a deux microcontrôleurs : le **328P** (le « vrai » Arduino) et le **16U2** (la puce USB à
-côté du port USB, normalement un simple convertisseur USB-série). On remplace le firmware du 16U2
-par le nôtre (clavier + souris) grâce à son **bootloader DFU d'usine**, qui n'est jamais effacé :
-on peut toujours revenir au firmware d'origine. Aucun câblage n'est nécessaire.
+The Uno has two microcontrollers: the **328P** (the "real" Arduino) and the **16U2** (the USB chip
+next to the USB port, normally a plain USB-serial converter). We replace the 16U2 firmware with
+ours (keyboard + mouse) using its **factory DFU bootloader**, which is never erased: you can always
+go back to the original firmware. No wiring is needed.
 
-1. **Firmware du 328P d'abord**, tant que le 16U2 est encore un convertisseur USB-série :
+1. **328P firmware first**, while the 16U2 is still a USB-serial converter:
    ```powershell
    .\build.ps1 flash-328p -Port COM3
    ```
-2. **Première fois seulement** : carte branchée, relie **un instant** (environ 1 s) les deux broches
-   RESET et GND du connecteur ICSP du 16U2 : ce sont les deux broches de la même rangée **les plus
-   proches du port USB**. Un trombone déplié ou un petit tournevis plat posé en travers suffit. C'est
-   l'équivalent d'un appui sur un bouton reset : sans risque. L'Uno réapparaît en « ATmega16U2 DFU ».
-   Si `dfu-programmer` ne le trouve pas, installe une fois le pilote WinUSB avec Zadig (03EB:2FEF).
-3. **Firmware du 16U2** :
+2. **First time only**: with the board plugged in, briefly (about 1 s) short the RESET and GND pins
+   of the 16U2's ICSP header: they are the two pins of the same row **closest to the USB port**. An
+   unfolded paper clip or a small flat screwdriver laid across them is enough. It is the same as
+   pressing a reset button: harmless. The Uno comes back as "ATmega16U2 DFU".
+   If `dfu-programmer` cannot find it, install the WinUSB driver once with Zadig (03EB:2FEF).
+3. **16U2 firmware**:
    ```powershell
    .\build.ps1 dfu-16u2
    ```
-   Débranche et rebranche : l'Uno est un **clavier + souris USB** (plus de port COM).
+   Unplug and replug: the Uno is now a **USB keyboard + mouse** (no more COM port).
 
-**Les fois suivantes, pas besoin de toucher la carte** : `dfu-16u2` et `dfu-restore` remettent
-eux-mêmes le 16U2 en DFU en basculant 8 fois Verr. Défil. sur le PC où il est branché (le firmware
-guette cette séquence ; `kvm.py dfu` fait la même chose par la liaison série).
+**Next times, no need to touch the board**: `dfu-16u2` and `dfu-restore` put the 16U2 back into DFU
+themselves by toggling Scroll Lock 8 times on the PC it is plugged into (the firmware watches for
+this sequence; `kvm.py dfu` does the same over the serial link).
 
-**Sans compiler** : chaque [release](https://github.com/EGKrb/arduino-kvm/releases) fournit les deux
-firmwares déjà compilés (`kvm_328p.hex`, `kvm_16u2.hex`). Le 328P s'écrit avec `avrdude`
-(`-p m328p -c arduino -P COM3 -b 115200 -U flash:w:kvm_328p.hex:i`), le 16U2 en DFU avec
+**Without compiling**: each [release](https://github.com/EGKrb/arduino-kvm/releases) ships both
+firmwares prebuilt (`kvm_328p.hex`, `kvm_16u2.hex`). Write the 328P with `avrdude`
+(`-p m328p -c arduino -P COM3 -b 115200 -U flash:w:kvm_328p.hex:i`), and the 16U2 in DFU mode with
 `dfu-programmer atmega16u2 erase --force`, `flash kvm_16u2.hex`, `reset`.
 
-Pour reprogrammer le 328P plus tard : `.\build.ps1 dfu-restore` (le port COM revient),
-`.\build.ps1 flash-328p -Port COMx`, puis `.\build.ps1 dfu-16u2`.
+To reprogram the 328P later: `.\build.ps1 dfu-restore` (the COM port comes back),
+`.\build.ps1 flash-328p -Port COMx`, then `.\build.ps1 dfu-16u2`.
 
-> Variante : `install-hoodloader`, `flash-16u2` et `restore-original` installent HoodLoader2 à la
-> place du DFU. Cette méthode demande 4 câbles mâle-femelle et un condensateur ; elle n'a pas
-> d'avantage ici.
+> Alternative: `install-hoodloader`, `flash-16u2` and `restore-original` install HoodLoader2
+> instead of using DFU. That method needs 4 male-female wires and a capacitor; it has no advantage
+> here.
 
-## 4. Câblage final
+## 4. Final wiring
 
 ```
-Adaptateur CP2102           Uno
-  TXD ───────────────────── D8   (RX AltSoftSerial)
-  RXD ───────────────────── D9   (TX AltSoftSerial)
+CP2102 adapter              Uno
+  TXD ───────────────────── D8   (AltSoftSerial RX)
+  RXD ───────────────────── D9   (AltSoftSerial TX)
   GND ───────────────────── GND
-  (ne PAS relier 3V3/5V)
+  (do NOT connect 3V3/5V)
 
-PC817 vu de dessus :   1 anode  • ┌──┐ 4 collecteur
-                       2 cathode  └──┘ 3 émetteur
+PC817 top view:        1 anode    • ┌──┐ 4 collector
+                       2 cathode    └──┘ 3 emitter
 
-Bouton POWER :  D4 ─ 330 Ω ─ PC817#1 broche 1 ; broche 2 ─ GND Uno
-                PC817#1 broche 4 ─ PWR_SW+  (carte mère)   broche 3 ─ PWR_SW−
-Bouton RESET :  idem avec D5 et PC817#2 sur RESET_SW+ / RESET_SW−
-LED POWER   :   PWR_LED+ (carte mère) ─ 1 kΩ ─ PC817#3 broche 1 ; broche 2 ─ PWR_LED−
-                PC817#3 broche 4 ─ D2 Uno ; broche 3 ─ GND Uno
-LED DISQUE  :   idem avec HDD_LED+/− et PC817#4 → D3 (optionnel)
+POWER button:  D4 ─ 330 Ω ─ PC817#1 pin 1 ; pin 2 ─ Uno GND
+               PC817#1 pin 4 ─ PWR_SW+  (motherboard)   pin 3 ─ PWR_SW−
+RESET button:  same with D5 and PC817#2 on RESET_SW+ / RESET_SW−
+POWER LED:     PWR_LED+ (motherboard) ─ 1 kΩ ─ PC817#3 pin 1 ; pin 2 ─ PWR_LED−
+               PC817#3 pin 4 ─ Uno D2 ; pin 3 ─ Uno GND
+DISK LED:      same with HDD_LED+/− and PC817#4 → D3 (optional)
 ```
 
-### Variante avec deux 4N35 (au lieu des PC817)
+### Variant with two 4N35 (instead of PC817)
 
-Le 4N35 fait le même travail, dans un boîtier à 6 broches au lieu de 4 :
+The 4N35 does the same job in a 6-pin package instead of 4:
 
 ```
-4N35 vu de dessus :   1 anode    • ┌──┐ 6 base (laisser libre)
-                      2 cathode    │  │ 5 collecteur
-                      3 (libre)    └──┘ 4 émetteur
+4N35 top view:        1 anode    • ┌──┐ 6 base (leave unconnected)
+                      2 cathode    │  │ 5 collector
+                      3 (n.c.)     └──┘ 4 emitter
 
-#1 Bouton POWER :  D4 ─ 330 Ω à 1 kΩ ─ broche 1 ; broche 2 ─ GND Uno
-                   broche 5 ─ PWR_SW+   broche 4 ─ PWR_SW−
-#2 LED POWER    :  PWR_LED+ ─ 1 kΩ ─ broche 1 ; broche 2 ─ PWR_LED−
-                   broche 5 ─ D2 Uno    broche 4 ─ GND Uno
+#1 POWER button:  D4 ─ 330 Ω to 1 kΩ ─ pin 1 ; pin 2 ─ Uno GND
+                  pin 5 ─ PWR_SW+   pin 4 ─ PWR_SW−
+#2 POWER LED:     PWR_LED+ ─ 1 kΩ ─ pin 1 ; pin 2 ─ PWR_LED−
+                  pin 5 ─ Uno D2    pin 4 ─ Uno GND
 ```
 
-Avec seulement deux optocoupleurs, on câble **POWER + LED POWER** et on remplace le bouton reset
-par une extinction forcée suivie d'un rallumage (environ 10 s de plus) :
-`set KVM_RESET=cycle` (ou `--reset-mode cycle`). Si on préfère câbler POWER + RESET, l'état est
-alors déduit de l'USB : `set KVM_POWER_SENSE=usb` (clavier énuméré = allumée ; ambigu pendant
-quelques secondes au démarrage). **Ne jamais laisser `led` si la LED n'est pas câblée** : la machine
-paraîtrait toujours éteinte et `power on` l'éteindrait.
+With only two optocouplers, wire **POWER + POWER LED** and replace the reset button with a forced
+power-off followed by a power-on (about 10 s longer): `set KVM_RESET=cycle` (or
+`--reset-mode cycle`). If you would rather wire POWER + RESET, the power state is then inferred from
+USB: `set KVM_POWER_SENSE=usb` (keyboard enumerated = on; ambiguous for a few seconds at boot).
+**Never keep `led` if the LED is not wired**: the machine would always look off and `power on`
+would turn it off.
 
-**Une résistance est indispensable côté Arduino** (330 Ω à 1 kΩ) : sans elle, la broche D4 et la
-LED du 4N35 grillent.
+**A resistor is mandatory on the Arduino side** (330 Ω to 1 kΩ): without it, pin D4 and the
+4N35's LED burn out.
 
-- Le **+** de PWR_SW/RESET_SW est la broche qui mesure environ 3,3 à 5 V par rapport au − quand le PC
-  est branché. Si le bouton ne réagit pas, inverse les broches 3 et 4 de l'optocoupleur.
-- Les boutons du boîtier peuvent rester branchés en parallèle (câbles Dupont en Y). La LED POWER du
-  boîtier peut être mise **en série** avec l'optocoupleur.
-- Les optocoupleurs isolent électriquement l'Arduino de la carte mère.
-- USB de l'Uno → PC à déboguer. HDMI de la cible → dongle → PC propre. Adaptateur → PC propre.
+- The **+** of PWR_SW/RESET_SW is the pin that reads about 3.3 to 5 V relative to − when the PC is
+  plugged in. If the button does not react, swap pins 3 and 4 of the optocoupler.
+- The case buttons can stay connected in parallel (Y Dupont wires). The case's power LED can be
+  placed **in series** with the optocoupler.
+- The optocouplers electrically isolate the Arduino from the motherboard.
+- Uno USB → PC to debug. Target HDMI → dongle → clean PC. Adapter → clean PC.
 
-Test : `python kvm.py ping` doit répondre `OK kvm328 1.0 | OK u2 usb=1 ...`
-(`usb=0` = la cible est éteinte ou n'a pas encore énuméré le clavier).
+Test: `python kvm.py ping` should answer `OK kvm328 1.0 | OK u2 usb=1 ...`
+(`usb=0` = the target is off or has not enumerated the keyboard yet).
 
-## 5. Préparer le PC à déboguer (une fois)
+## 5. Preparing the PC to debug (once)
 
-- Désactiver le redémarrage automatique après un BSOD, pour pouvoir le lire à l'écran :
+- Disable automatic restart after a BSOD, so it can be read on screen:
   `reg add HKLM\SYSTEM\CurrentControlSet\Control\CrashControl /v AutoReboot /t REG_DWORD /d 0 /f`
-  (en admin), ou Paramètres système avancés → Démarrage et récupération.
-- Type de vidage : « Vidage mémoire automatique » ou « noyau » (`C:\Windows\MEMORY.DMP` et `Minidump\`).
-- (Optionnel) KDNET pour un vrai débogage noyau depuis le PC propre :
-  `bcdedit /debug on` puis `bcdedit /dbgsettings net hostip:<IP du PC propre> port:50000`.
-  La clé affichée sert à `kd -k net:port=50000,key=<clé>` sur le PC propre.
-  Si les deux PC ont un vrai port COM, un câble null-modem suffit :
+  (as admin), or Advanced system settings → Startup and Recovery.
+- Dump type: "Automatic memory dump" or "Kernel memory dump" (`C:\Windows\MEMORY.DMP` and `Minidump\`).
+- (Optional) KDNET for real kernel debugging from the clean PC:
+  `bcdedit /debug on` then `bcdedit /dbgsettings net hostip:<clean PC IP> port:50000`.
+  The key it prints is used with `kd -k net:port=50000,key=<key>` on the clean PC.
+  If both PCs have a real COM port, a null-modem cable is enough:
   `bcdedit /dbgsettings serial debugport:1 baudrate:115200`.
-- Brancher la clé Ventoy.
+- Plug in the Ventoy stick.
 
-## 6. Utilisation (`kvm.py`)
+## 6. Usage (`kvm.py`)
 
 ```
 python kvm.py ping | state | devices
-python kvm.py snap                               # capture → chemin du JPEG (1280 px de large par défaut)
-python kvm.py key F8 --repeat 20 --interval 0.25 # pendant le démarrage
+python kvm.py snap                               # capture → JPEG path (1280 px wide by default)
+python kvm.py key F8 --repeat 20 --interval 0.25 # during boot
 python kvm.py key ctrl+alt+del
-python kvm.py key win+r --then-snap 1            # action puis capture 1 s après
+python kvm.py key win+r --then-snap 1            # action, then a capture 1 s later
 python kvm.py type "cmd" --enter
-python kvm.py --layout us type "exit" --enter   # BIOS / shell UEFI = QWERTY
-python kvm.py click 640 360                      # pixels de la dernière capture (ou "50%" "50%")
+python kvm.py --layout us type "exit" --enter   # BIOS / UEFI shell = US QWERTY
+python kvm.py click 640 360                      # pixels of the last capture (or "50%" "50%")
 python kvm.py click 640 360 --button right --double
 python kvm.py down shift ; python kvm.py click 900 700 ; python kvm.py up shift
 python kvm.py power on | off | press | force-off
 python kvm.py reset
 python kvm.py wait-power off --timeout 120
-python kvm.py alive                              # la cible répond-elle encore au clavier ?
-python kvm.py -v raw "K 0 58 20"                 # protocole brut (ici F1)
+python kvm.py alive                              # does the target still answer the keyboard?
+python kvm.py -v raw "K 0 58 20"                 # raw protocol (here F1)
 ```
 
-Variables : `KVM_PORT` (COMx, `auto` par défaut, `mock` pour simuler sans matériel), `KVM_VIDEO` (nom
-DirectShow du dongle, voir `kvm.py devices`), `KVM_VIDEO_SIZE` (ex. `1920x1080`), `KVM_LAYOUT`
-(`fr` par défaut, `us`), `KVM_SNAPDIR`.
+Environment variables: `KVM_PORT` (COMx, `auto` by default, `mock` to simulate without hardware),
+`KVM_VIDEO` (DirectShow name of the dongle, see `kvm.py devices`), `KVM_VIDEO_SIZE` (e.g.
+`1920x1080`), `KVM_LAYOUT` (`fr` by default, `us`), `KVM_SNAPDIR`.
 
-La disposition `fr` (AZERTY Windows) sait taper tout l'ASCII, les accents usuels (é è à ç ù, ainsi
-que â ê î ô û et ä ë ï ö ü par touches mortes), € £ § µ ².
+**The default layout is `fr` (French AZERTY)**: set `KVM_LAYOUT=us` for a US-QWERTY target. The `fr`
+layout can type all of ASCII, the common accents (é è à ç ù, plus â ê î ô û and ä ë ï ö ü through
+dead keys), € £ § µ ².
 
-### Boucle de travail pour une IA
+### Work loop for an AI
 
-1. `kvm.py state` : la machine est-elle allumée ? le clavier est-il énuméré (`usb=1`) ?
-2. `kvm.py snap` puis lire l'image : où en est-on (BSOD, BIOS, bureau, écran noir) ?
-3. Agir (`key`, `type`, `click`, `power`, `reset`) avec `--then-snap 1` pour voir le résultat.
-4. Écran figé ? `kvm.py alive`. Pas de réponse : `power force-off`, puis `power on`.
-5. Récupérer les dumps : démarrer sur la clé Ventoy (touche du menu de boot répétée avec
-   `key F12 --repeat 20`), puis copier `MEMORY.DMP` ou `Minidump\*.dmp` vers un partage réseau du PC
-   propre et les analyser avec `kd -z <dump> -c "!analyze -v; q"`.
+1. `kvm.py state`: is the machine on? Is the keyboard enumerated (`usb=1`)?
+2. `kvm.py snap`, then read the image: where are we (BSOD, BIOS, desktop, black screen)?
+3. Act (`key`, `type`, `click`, `power`, `reset`) with `--then-snap 1` to see the result.
+4. Frozen screen? `kvm.py alive`. No answer: `power force-off`, then `power on`.
+5. Collect the dumps: boot the Ventoy stick (boot-menu key repeated with `key F12 --repeat 20`),
+   then copy `MEMORY.DMP` or `Minidump\*.dmp` to a network share on the clean PC and analyse them
+   with `kd -z <dump> -c "!analyze -v; q"`.
 
-## 7. Limites par rapport au PiKVM V4 Plus
+## 7. Limits compared with PiKVM V4 Plus
 
-- Pas de clé USB virtuelle (le 16U2 n'a que 16 Ko de flash) : il faut une vraie clé Ventoy et un
-  partage réseau.
-- Pas d'accès à distance par Internet : le PC propre est le contrôleur, il doit être à côté.
-- Dans certains BIOS la souris ne marche pas (menus au clavier seulement) ; le clavier boot, si.
-- Une capture prend 1 à 2 s : ffmpeg ouvre le dongle à chaque fois.
-- La souris absolue couvre tout le bureau de la cible. Avec plusieurs écrans, les coordonnées
-  correspondent au bureau virtuel complet.
+- No virtual USB drive (the 16U2 only has 16 KB of flash): you need a real Ventoy stick and a
+  network share.
+- No remote access over the Internet: the clean PC is the controller and must be next to the target.
+- In some BIOSes the mouse does not work (keyboard-only menus); the boot keyboard does.
+- A capture takes 1 to 2 s: ffmpeg opens the dongle every time.
+- The absolute mouse covers the whole desktop of the target. With several monitors, coordinates map
+  to the whole virtual desktop.
 
-## 8. Sans Arduino : Intel AMT (PC vPro)
+## 8. Without an Arduino: Intel AMT (vPro PCs)
 
-Sur un PC d'entreprise **vPro** (Dell OptiPlex 7050/7060/7070, HP EliteDesk 800 G3 à G5, Lenovo
-ThinkCentre M910/M920, avec un Core i5 ou i7 vPro), le moteur de gestion Intel de la carte mère
-est lui-même un KVM réseau. `kvm.py` le pilote avec la bibliothèque standard de Python ([amt.py](amt.py)).
+On a **vPro** business PC (Dell OptiPlex 7050/7060/7070, HP EliteDesk 800 G3 to G5, Lenovo
+ThinkCentre M910/M920, with a Core i5 or i7 vPro), the motherboard's Intel management engine is
+itself a network KVM. `kvm.py` drives it with the Python standard library only ([amt.py](amt.py)).
 
-| Fonction | Par AMT |
+| Feature | Through AMT |
 |---|---|
-| Écran, clavier, souris (BIOS compris) | KVM d'AMT (serveur VNC intégré) ; `snap`, `key`, `type`, `click`… inchangés |
-| Allumer, éteindre (propre ou forcé), reset | WS-Management : `power`, `reset` |
-| État allumée / veille / éteinte | lu directement : `state`, `wait-power` |
-| Console série par le réseau (SOL) | `amt sol` : SAC de Windows, ou débogage noyau série |
-| Forcer un écran bleu sur un PC figé | `amt nmi` (NMI) |
+| Screen, keyboard, mouse (BIOS included) | AMT's KVM (built-in VNC server); `snap`, `key`, `type`, `click`… unchanged |
+| Power on, power off (graceful or forced), reset | WS-Management: `power`, `reset` |
+| On / sleep / off state | read directly: `state`, `wait-power` |
+| Serial console over the network (SOL) | `amt sol`: Windows SAC, or serial kernel debugging |
+| Force a blue screen on a frozen PC | `amt nmi` (NMI) |
 
-**Limites matérielles d'AMT, et comment `kvm.py` les contourne** :
-- **Carte graphique dédiée** : le KVM d'AMT ne voit que la sortie vidéo de la carte mère.
-  - Si l'image AMT est vide et qu'une carte de capture HDMI est branchée sur la carte graphique, `snap`
-    passe tout seul par la carte de capture. Clavier, souris et alimentation restent sur AMT.
-  - Autre solution : dans le BIOS, garder la carte graphique intégrée active et brancher l'écran sur la
-    carte mère.
-- **`alive` sans LEDs** : AMT ne renvoie pas les LEDs du clavier. `alive` combine alors trois signaux :
-  - des ports réseau ouverts par Windows (445, 3389, 135, 5985, 22 ; AMT n'en ouvre aucun) ;
-  - le curseur qui suit la souris à l'écran (Windows le dessine ; figé, il ne bouge plus) ;
-  - la console SAC du noyau par la console série, si elle est activée.
+**AMT hardware limits, and how `kvm.py` works around them**:
+- **Dedicated graphics card**: AMT's KVM only sees the motherboard's video output.
+  - If the AMT image is blank and an HDMI capture card is connected to the graphics card, `snap`
+    switches to the capture card by itself. Keyboard, mouse and power stay on AMT.
+  - Alternatively, keep the integrated GPU enabled in the BIOS and plug the monitor into the
+    motherboard.
+- **`alive` without LEDs**: AMT does not report the keyboard LEDs. `alive` then combines three signals:
+  - network ports opened by Windows (445, 3389, 135, 5985, 22; AMT opens none of them);
+  - the on-screen cursor following the mouse (Windows draws it; when frozen, it no longer moves);
+  - the kernel's SAC console over the serial console, if enabled.
 
-  Ce test est fiable avec le partage de fichiers ou SAC activé (`--host` si Windows a une autre IP qu'AMT).
-- **Touche `< >` en AZERTY** : AMT reçoit des touches US et cette touche n'existe pas sur un clavier US.
-  `kvm.py` tape `<` et `>` par Alt+060 et Alt+062 (Windows, avec Verr. Num. allumé). `KVM_AMT_ISO=keysym`
-  essaie une autre méthode, à valider une fois sur le vrai PC. Dans le BIOS, la disposition est toujours
-  QWERTY US (`--layout us`) : `<` y est Maj+virgule et passe sans problème.
-- **Arduino branché en plus** : il est détecté automatiquement (`KVM_AMT_ARDUINO=no` pour l'ignorer). Il
-  devient le clavier et la souris : vrai clavier USB, toutes les touches, LEDs lues pour `alive`. AMT garde
-  l'alimentation et l'écran. Les trois limites ci-dessus disparaissent alors.
-- Le câble réseau doit être sur la **carte réseau Intel** de la carte mère : AMT ne fonctionne pas en Wi-Fi
-  quand Windows est planté.
-- Un cadre rouge ou jaune s'affiche sur l'écran de la cible pendant une session KVM.
+  This check is reliable with file sharing or SAC enabled (`--host` if Windows has a different IP
+  from AMT).
+- **`< >` key on AZERTY**: AMT receives US keys and this key does not exist on a US keyboard.
+  `kvm.py` types `<` and `>` with Alt+060 and Alt+062 (Windows, with Num Lock on). `KVM_AMT_ISO=keysym`
+  tries another method, still to be validated on real hardware. In the BIOS the layout is always US
+  QWERTY (`--layout us`): `<` is Shift+comma there and works fine.
+- **Arduino plugged in as well**: it is detected automatically (`KVM_AMT_ARDUINO=no` to ignore it).
+  It becomes the keyboard and mouse: a real USB keyboard, every key, LEDs read back for `alive`. AMT
+  keeps power and screen. The three limits above then disappear.
+- The network cable must be on the motherboard's **Intel network card**: AMT does not work over
+  Wi-Fi once Windows has crashed.
+- A red or yellow frame is shown on the target's screen during a KVM session.
 
-### Préparer la cible (une fois, devant le PC)
+### Preparing the target (once, in front of the PC)
 
-1. BIOS : activer Intel AMT (Dell : « Intel AMT Capability » ; HP : « AMT » ; Lenovo : « Intel Manageability »).
-2. Au démarrage, **Ctrl+P** ouvre le MEBx. Mot de passe initial `admin`, à remplacer par un mot
-   de passe fort (8 caractères ou plus, avec majuscule, minuscule, chiffre et symbole).
-3. Dans le MEBx :
-   - *Intel AMT Configuration → Network Setup* : DHCP ;
-   - *Activate Network Access* ;
-   - *User Consent* : **None**, sinon chaque session KVM demande un code affiché sur la cible ;
-   - *SOL/Storage Redirection* et *KVM* : activés.
+1. BIOS: enable Intel AMT (Dell: "Intel AMT Capability"; HP: "AMT"; Lenovo: "Intel Manageability").
+2. At boot, **Ctrl+P** opens the MEBx. The initial password is `admin`; replace it with a strong one
+   (8 characters or more, with uppercase, lowercase, digit and symbol).
+3. In the MEBx:
+   - *Intel AMT Configuration → Network Setup*: DHCP;
+   - *Activate Network Access*;
+   - *User Consent*: **None**, otherwise every KVM session asks for a code shown on the target;
+   - *SOL/Storage Redirection* and *KVM*: enabled.
 
-   Configuré ainsi à la main, AMT est en mode administrateur (ACM).
-4. Noter l'adresse IP de la cible (celle de la carte réseau Intel, identique sous Windows).
+   Configured by hand like this, AMT is in admin control mode (ACM).
+4. Note the target's IP address (the Intel network card's, the same as under Windows).
 
-### Utilisation
+### Usage
 
 ```
 set KVM_AMT_HOST=192.168.1.50
-set KVM_AMT_PASS=<mot de passe du MEBx>
-python kvm.py amt info            # version, alimentation, mode, KVM, redirection, consentement
-python kvm.py amt setup-kvm       # active KVM + SOL et enlève le consentement (une fois)
+set KVM_AMT_PASS=<MEBx password>
+python kvm.py amt info            # version, power, mode, KVM, redirection, consent
+python kvm.py amt setup-kvm       # enables KVM + SOL and removes consent (once)
 python kvm.py ping                # OK amt ... power=on | OK kvm 1920x1080
-python kvm.py snap                # capture par AMT (plus besoin du dongle HDMI)
+python kvm.py snap                # capture through AMT (no HDMI dongle needed)
 python kvm.py key ctrl+alt+del
 python kvm.py power force-off
 ```
 
-Avec `KVM_AMT_HOST` défini, toutes les commandes passent par AMT. Avec `--port COMx` **et**
-`--amt`, l'Arduino gère le clavier et la souris et AMT l'alimentation. Avec `--video`, la capture
-passe par le dongle HDMI.
+With `KVM_AMT_HOST` set, every command goes through AMT. With `--port COMx` **and** `--amt`, the
+Arduino handles keyboard and mouse and AMT handles power. With `--video`, captures go through the
+HDMI dongle.
 
-Le KVM passe par défaut par le port de redirection d'AMT (16994) avec les identifiants AMT. Pour
-le port VNC standard 5900, utiliser `amt setup-kvm --vnc-pass 'Kvm#2026'` puis
-`KVM_AMT_VNC_PASS=Kvm#2026`. Ce mot de passe doit faire exactement 8 caractères. Ajouter
-`KVM_AMT_TLS=1` si AMT est configuré en TLS (ports 16993/16995).
+By default the KVM uses AMT's redirection port (16994) with the AMT credentials. For the standard
+VNC port 5900, run `amt setup-kvm --vnc-pass 'Kvm#2026'`, then set `KVM_AMT_VNC_PASS=Kvm#2026`. This
+password must be exactly 8 characters long. Add `KVM_AMT_TLS=1` if AMT is configured for TLS
+(ports 16993/16995).
 
-Si AMT est en mode client (CCM, consentement imposé), lancer `kvm.py amt consent`. Un code
-s'affiche alors sur l'écran de la cible : le lire avec le dongle HDMI, puis lancer
-`kvm.py amt consent <code>`.
+If AMT is in client control mode (CCM, consent enforced), run `kvm.py amt consent`. A code then
+appears on the target's screen: read it with the HDMI dongle, then run `kvm.py amt consent <code>`.
 
-**Clavier** : AMT reçoit des touches « US » qu'il retraduit en touches physiques. La disposition
-de la cible (`KVM_LAYOUT`) s'applique donc normalement, sauf pour la touche `< >` (voir plus haut).
+**Keyboard**: AMT receives "US" keys and translates them back into physical keys. The target layout
+(`KVM_LAYOUT`) therefore applies as usual, except for the `< >` key (see above).
 
-### Console série (SOL) et débogage
+### Serial console (SOL) and debugging
 
-AMT ajoute à la cible un port COM virtuel, « Intel(R) Active Management Technology - SOL (COMx) »
-dans le Gestionnaire de périphériques.
+AMT adds a virtual COM port to the target, "Intel(R) Active Management Technology - SOL (COMx)" in
+Device Manager.
 
-- **Console d'administration spéciale (SAC)** : elle reste utilisable quand le bureau est figé.
-  Activation sur la cible (admin) :
+- **Special Administration Console (SAC)**: it stays usable when the desktop is frozen.
+  To enable it on the target (as admin):
 
   ```
   bcdedit /ems on
   bcdedit /emssettings EMSPORT:<x> EMSBAUDRATE:115200
   ```
 
-  Puis depuis le PC propre :
-  `python kvm.py amt sol --read 3 --send "\r"` (lit la console 3 s après un Entrée), ou
+  Then from the clean PC:
+  `python kvm.py amt sol --read 3 --send "\r"` (reads the console for 3 s after an Enter), or
   `python kvm.py amt sol --read 5 --send "cmd\r"`.
-- **Pont TCP** : `python kvm.py amt sol` ouvre `127.0.0.1:2323`. Utilisable avec PuTTY (mode Raw),
-  ou avec le débogueur noyau sur ce port COM (`bcdedit /dbgsettings serial debugport:<x> baudrate:115200`,
-  puis `kd -k com:port=127.0.0.1,ipport=2323`). Selon le modèle, le débogueur série ne fonctionne pas
-  toujours sur ce port COM PCI : KDNET reste la voie sûre, et il fonctionne sur la même carte réseau qu'AMT.
-- **PC figé sans écran bleu** : avec la valeur `NMICrashDump` mise à 1 sur la cible :
+- **TCP bridge**: `python kvm.py amt sol` opens `127.0.0.1:2323`. Use it with PuTTY (Raw mode), or
+  with the kernel debugger on that COM port (`bcdedit /dbgsettings serial debugport:<x> baudrate:115200`,
+  then `kd -k com:port=127.0.0.1,ipport=2323`). Depending on the model, the serial debugger does not
+  always work on this PCI COM port: KDNET remains the safe route, and it works on the same network
+  card as AMT.
+- **Frozen PC without a blue screen**: with `NMICrashDump` set to 1 on the target:
 
   ```
   reg add HKLM\SYSTEM\CurrentControlSet\Control\CrashControl /v NMICrashDump /t REG_DWORD /d 1 /f
   ```
 
-  `python kvm.py amt nmi` provoque un écran bleu 0x80 avec un vidage mémoire analysable.
+  `python kvm.py amt nmi` triggers a 0x80 blue screen with a memory dump you can analyse.
 
-### État des tests
+### Test status
 
-- Client VNC (authentification, capture, clavier, souris) : vérifié contre le serveur VNC de QEMU
-  (shell iPXE : texte, majuscules, symboles, Entrée).
-- WS-Management (Digest), protocole de redirection, SOL et KVM par la redirection : testés contre
-  de faux serveurs reproduisant le protocole AMT (`tests/test_amt.py`), **pas encore contre un vrai
-  PC vPro**. Au premier essai réel, `kvm.py -v` et `kvm.py amt info` aideront à corriger un éventuel écart.
+- VNC client (authentication, capture, keyboard, mouse): checked against QEMU's VNC server
+  (iPXE shell: text, uppercase, symbols, Enter).
+- WS-Management (Digest), redirection protocol, SOL and KVM over redirection: tested against fake
+  servers reproducing the AMT protocol (`tests/test_amt.py`), **not yet against a real vPro PC**.
+  On the first real run, `kvm.py -v` and `kvm.py amt info` will help fix any mismatch.
 
-## Fichiers
+## Files
 
-- `firmware/kvm_328p/` : contrôleur (liaison hôte, boutons, LED, relais vers le 16U2)
-- `firmware/kvm_16u2/` : clavier boot + souris absolue USB (flashé par DFU, CDC désactivé)
-- `kvm.py` : outil en ligne de commande ; `tests/` : `python -m unittest discover -s tests`
-- `amt.py` : Intel AMT (WS-Management, KVM/VNC, Serial-over-LAN), utilisé par `kvm.py --amt`
-- `build.ps1` : setup, compilation, flashage (DFU ou HoodLoader2), retour au firmware d'origine
+- `firmware/kvm_328p/`: controller (host link, buttons, LEDs, relay to the 16U2)
+- `firmware/kvm_16u2/`: USB boot keyboard + absolute mouse (flashed through DFU, CDC disabled)
+- `kvm.py`: command-line tool; `tests/`: `python -m unittest discover -s tests`
+- `amt.py`: Intel AMT (WS-Management, KVM/VNC, Serial-over-LAN), used by `kvm.py --amt`
+- `build.ps1`: setup, build, flashing (DFU or HoodLoader2), return to the original firmware
 
-## Licence
+Messages printed by `kvm.py` and `amt.py` are in French.
 
-MIT (voir `LICENSE`).
+## License
 
+MIT (see `LICENSE`).
