@@ -1,6 +1,6 @@
 # Arduino-KVM: remote PC debugging by an AI, built from an Arduino Uno R3
 
-🇫🇷 [Lire en français](README.fr.md) · [⬇ Latest release](https://github.com/EGKrb/arduino-kvm/releases/latest)
+🌐 **Website:** <https://egkrb.github.io/arduino-kvm/> · 🇫🇷 [Lire en français](README.fr.md) · [⬇ Latest release](https://github.com/EGKrb/arduino-kvm/releases/latest)
 
 A homemade IP KVM in the spirit of PiKVM. A **clean PC** drives it with `kvm.py`, a command-line
 tool that an AI agent such as Claude Code can use:

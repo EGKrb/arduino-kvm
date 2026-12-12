@@ -1,6 +1,6 @@
 # Arduino-KVM : déboguer un PC à distance avec une IA, à partir d'un Arduino Uno R3
 
-🇬🇧 [English](README.md) · [⬇ Dernière release](https://github.com/EGKrb/arduino-kvm/releases/latest)
+🌐 **Site :** <https://egkrb.github.io/arduino-kvm/> · 🇬🇧 [English](README.md) · [⬇ Dernière release](https://github.com/EGKrb/arduino-kvm/releases/latest)
 
 Un KVM IP « fait maison », dans l'esprit du PiKVM, piloté depuis un **PC propre** par `kvm.py`
 (utilisable par une IA comme Claude Code) :
