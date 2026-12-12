@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+build/
+backup/
+dist/
+*.jpg
+*.png
+last.json
