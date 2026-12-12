@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arduino-KVM — déboguer un PC à distance avec une IA</title>
+<meta name="description" content="Arduino-KVM : un KVM IP fait maison à partir d'un Arduino Uno R3 (ou d'Intel AMT), pour qu'une IA sur un PC propre voie et pilote un PC planté : écran, clavier dans le BIOS, souris, alimentation, console série.">
+<link rel="alternate" hreflang="en" href="https://egkrb.github.io/arduino-kvm/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2300797f'/%3E%3Crect x='5' y='10' width='22' height='13' rx='2.5' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M9 14h2M13 14h2M17 14h2M21 14h2M11 19h10' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f7f9fb; --surface: #ffffff; --text: #14202b; --muted: #55657a;
+  --border: #dde4ec; --accent: #00797f; --accent-soft: #dff3f3;
+  --code-bg: #0f1720; --code-text: #d7e3ee; --code-dim: #7d90a3; --code-hi: #5eead4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1117; --surface: #121b24; --text: #e4ecf3; --muted: #93a4b6;
+    --border: #233140; --accent: #2dd4bf; --accent-soft: #0f2a2a;
+    --code-bg: #070c11; --code-text: #d7e3ee; --code-dim: #6d8094; --code-hi: #5eead4;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1117; --surface: #121b24; --text: #e4ecf3; --muted: #93a4b6;
+  --border: #233140; --accent: #2dd4bf; --accent-soft: #0f2a2a;
+  --code-bg: #070c11; --code-text: #d7e3ee; --code-dim: #6d8094; --code-hi: #5eead4;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+a { color: var(--accent); }
+code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.9em; font-variant-ligatures: none; }
+:not(pre) > code { background: var(--accent-soft); padding: 0.1em 0.35em; border-radius: 4px; }
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 16px; }
+header.top { border-bottom: 1px solid var(--border); background: var(--surface); }
+header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); text-decoration: none; }
+nav { display: flex; gap: 18px; flex-wrap: wrap; }
+nav a { color: var(--muted); text-decoration: none; font-size: 0.95rem; }
+nav a:hover { color: var(--accent); }
+.hero { padding-top: 56px; padding-bottom: 32px; }
+.hero h1 { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; margin: 0 0 14px; letter-spacing: -0.02em; }
+.hero p.lead { font-size: 1.15rem; color: var(--muted); max-width: 680px; margin: 0 0 24px; }
+.buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+.btn { display: inline-block; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: 600; border: 1px solid var(--border); color: var(--text); background: var(--surface); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] .btn.primary { color: #06121c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.primary { color: #06121c; } }
+pre.term { background: var(--code-bg); color: var(--code-text); border-radius: 10px; padding: 18px 20px; overflow-x: auto; margin: 28px 0 0; line-height: 1.5; }
+.term .p { color: var(--code-hi); }
+.term .d { color: var(--code-dim); }
+section { padding: 36px 0; border-top: 1px solid var(--border); }
+section h2 { font-size: 1.5rem; margin: 0 0 8px; letter-spacing: -0.01em; }
+section > .wrap > p.sub { color: var(--muted); margin: 0 0 24px; max-width: 720px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+.card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: 0; }
+td code { white-space: nowrap; }
+pre.block { background: var(--code-bg); color: var(--code-text); border-radius: 10px; padding: 16px 18px; overflow-x: auto; margin: 0 0 16px; }
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 0 0 20px; }
+.steps li { counter-increment: s; position: relative; padding-left: 40px; margin-bottom: 12px; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; display: grid; place-items: center; font-size: 0.9rem; }
+.note { border-left: 3px solid var(--accent); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; color: var(--muted); }
+footer { border-top: 1px solid var(--border); padding: 28px 0 40px; color: var(--muted); font-size: 0.9rem; }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+@media (max-width: 640px) { nav { display: none; } .hero { padding-top: 36px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#00797f"/><rect x="5" y="10" width="22" height="13" rx="2.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M9 14h2M13 14h2M17 14h2M21 14h2M11 19h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+      Arduino-KVM
+    </a>
+    <nav>
+      <a href="#materiel">Matériel</a>
+      <a href="#demarrage">Démarrage</a>
+      <a href="#commandes">Commandes</a>
+      <a href="#amt">Intel AMT</a>
+      <a href="https://github.com/EGKrb/arduino-kvm">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <h1>Une IA qui débogue un PC planté,<br>avec un Arduino à 25 €.</h1>
+    <p class="lead">Un KVM IP fait maison, dans l'esprit du PiKVM. Un Arduino Uno R3 devient un <strong>clavier et une souris USB qui fonctionnent jusque dans le BIOS</strong>, appuie sur les boutons d'alimentation et de reset, et lit les LED de la façade. Une carte de capture montre l'écran. <code>kvm.py</code>, sur un PC propre, pilote le tout : un agent comme Claude Code peut lire un écran bleu et agir en conséquence.</p>
+    <div class="buttons">
+      <a class="btn primary" href="https://github.com/EGKrb/arduino-kvm/releases/latest">Télécharger</a>
+      <a class="btn" href="https://github.com/EGKrb/arduino-kvm/blob/main/README.fr.md">Voir sur GitHub</a>
+      <a class="btn" href="../">English</a>
+    </div>
+<pre class="term"><span class="d">PS&gt;</span> python kvm.py state
+OK power=on hdd_idle_ms=120 | OK u2 usb=1 susp=0 leds=1 proto=1
+<span class="d">PS&gt;</span> python kvm.py snap
+<span class="p">C:\Users\moi\AppData\Local\Temp\kvm\snap-20261212-143012.jpg</span>  <span class="d"># l'IA lit l'écran bleu</span>
+<span class="d">PS&gt;</span> python kvm.py alive
+<span class="p">PAS DE RÉPONSE</span> : LEDs inchangées (1) — machine figée, …
+<span class="d">PS&gt;</span> python kvm.py power force-off ; python kvm.py power on
+<span class="d">PS&gt;</span> python kvm.py key F8 --repeat 20 --interval 0.25 --then-snap 1</pre>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>Ce qu'il fait</h2>
+      <p class="sub">Tout ce qu'on ferait devant le PC en panne, depuis un autre PC, par une ligne de commande qu'une IA sait utiliser.</p>
+      <div class="grid">
+        <div class="card"><h3>Voir l'écran</h3><p>Carte de capture HDMI→USB et <code>kvm.py snap</code> : écrans bleus, BIOS, WinRE, en JPEG.</p></div>
+        <div class="card"><h3>Clavier, même dans le BIOS</h3><p>Le 16U2 de l'Uno est reprogrammé en clavier USB <em>boot</em>. Dispositions AZERTY et QWERTY US, accents, touches mortes.</p></div>
+        <div class="card"><h3>Souris absolue</h3><p>Clic sur un pixel de la dernière capture, ou à un pourcentage de l'écran.</p></div>
+        <div class="card"><h3>Alimentation et reset</h3><p>Optocoupleurs sur la façade de la carte mère : allumer, éteindre proprement, extinction forcée, reset.</p></div>
+        <div class="card"><h3>Répond-il encore ?</h3><p><code>kvm.py alive</code> bascule Verr. Num. et vérifie que l'OS renvoie la LED. Les LED d'alimentation et de disque sont lues aussi.</p></div>
+        <div class="card"><h3>Sans Arduino sur un vPro</h3><p>Sur un PC Intel AMT, <code>kvm.py --amt &lt;IP&gt;</code> fait la même chose par le réseau, avec en plus une console série et une NMI.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="materiel">
+    <div class="wrap">
+      <h2>Le câblage</h2>
+      <p class="sub">L'Uno a deux microcontrôleurs : le 328P fait le contrôleur, le 16U2 (la puce USB) devient le clavier et la souris. Les optocoupleurs isolent électriquement l'Arduino de la carte mère.</p>
+<pre class="block">                         ┌──────────── PC propre (IA) ─────────────┐
+                         │  python kvm.py ...                       │
+                         └───┬────────────────────────┬─────────────┘
+                 adaptateur USB-série (CP2102)   carte de capture HDMI→USB
+                             │ D8/D9/GND               │
+                    ┌────────▼────────┐                │
+                    │  Arduino Uno R3 │ D4,D5 ─► PC817 ─► PWR_SW / RESET_SW  (façade)
+                    │  328P  ◄─► 16U2 │ D2,D3 ◄─ PC817 ◄─ PWR_LED / HDD_LED
+                    └────────┬────────┘                │
+                       USB (clavier + souris)          │ HDMI
+                             └──────► PC à déboguer ───┘</pre>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Article</th><th>Rôle</th></tr></thead>
+          <tbody>
+            <tr><td>Arduino Uno R3 (avec un ATmega16U2)</td><td>Contrôleur, clavier et souris USB</td></tr>
+            <tr><td>Carte de capture HDMI→USB (MS2109 / MS2130)</td><td>Écran de la cible vers le PC propre</td></tr>
+            <tr><td>Adaptateur USB-série CP2102</td><td>Liaison de commande du PC propre vers le 328P</td></tr>
+            <tr><td>2 à 4 optocoupleurs PC817 ou 4N35 + résistances</td><td>Boutons d'alimentation et de reset, LED d'alimentation et de disque</td></tr>
+            <tr><td>Alimentation 7 à 12 V, jack 5,5×2,1 mm, + au centre</td><td>Garde l'Arduino allumé quand la cible est éteinte</td></tr>
+            <tr><td>Clé USB avec Ventoy</td><td>Démarrage de secours (WinPE, Linux live) à la place d'une clé virtuelle</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="demarrage">
+    <div class="wrap">
+      <h2>Démarrage rapide</h2>
+      <p class="sub">Le 16U2 se flashe par son bootloader DFU d'usine, qui n'est jamais effacé : on peut toujours revenir au firmware USB-série d'origine.</p>
+      <ol class="steps">
+        <li>Installer les outils : <code>scoop install arduino-cli ffmpeg</code>, <code>pip install pyserial</code>, puis <code>.\build.ps1 setup</code>.</li>
+        <li>Flasher le 328P tant que le 16U2 est encore un convertisseur USB-série : <code>.\build.ps1 flash-328p -Port COM3</code>.</li>
+        <li>Première fois seulement : relier un instant RESET et GND sur le connecteur ICSP du 16U2 (les deux broches les plus proches du port USB). La carte apparaît en « ATmega16U2 DFU ».</li>
+        <li>Flasher le 16U2 : <code>.\build.ps1 dfu-16u2</code>, puis débrancher et rebrancher. L'Uno est maintenant un clavier et une souris USB. Les fois suivantes, le script le remet lui-même en DFU.</li>
+        <li>Câbler le CP2102 et les optocoupleurs, puis vérifier : <code>python kvm.py ping</code> répond <code>OK kvm328 1.0 | OK u2 usb=1 …</code></li>
+      </ol>
+      <p class="note">Chaque <a href="https://github.com/EGKrb/arduino-kvm/releases">release</a> contient <code>kvm_328p.hex</code> et <code>kvm_16u2.hex</code> déjà compilés : on les écrit avec <code>avrdude</code> et <code>dfu-programmer</code>, sans compilateur. Les schémas de câblage complets sont dans le <a href="https://github.com/EGKrb/arduino-kvm/blob/main/README.fr.md#4-câblage-final">README</a>.</p>
+    </div>
+  </section>
+
+  <section id="commandes">
+    <div class="wrap">
+      <h2>Commandes</h2>
+      <p class="sub">Chaque commande affiche un résultat court, facile à lire pour un agent. <code>--then-snap N</code> prend une capture N secondes après une action.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Commande</th><th>Effet</th></tr></thead>
+          <tbody>
+            <tr><td><code>ping</code> · <code>state</code></td><td>Test de la liaison ; alimentation, clavier énuméré, activité disque</td></tr>
+            <tr><td><code>snap</code></td><td>Capture d'écran en JPEG (1280 px de large par défaut)</td></tr>
+            <tr><td><code>key ctrl+alt+del</code></td><td>Combinaison de touches ; <code>--repeat</code> / <code>--interval</code> pour les menus de démarrage</td></tr>
+            <tr><td><code>type "texte" --enter</code></td><td>Tape du texte dans la disposition de la cible (<code>--layout fr|us</code>)</td></tr>
+            <tr><td><code>click X Y</code></td><td>Clic absolu ; <code>--button right</code>, <code>--double</code></td></tr>
+            <tr><td><code>down</code> · <code>up</code></td><td>Maintenir puis relâcher des touches autour d'autres actions</td></tr>
+            <tr><td><code>power on|off|press|force-off</code></td><td>Bouton d'alimentation de la façade</td></tr>
+            <tr><td><code>reset</code> · <code>wait-power off</code></td><td>Bouton reset ; attendre un état d'alimentation</td></tr>
+            <tr><td><code>alive</code></td><td>L'OS répond-il encore au clavier ?</td></tr>
+            <tr><td><code>amt info|setup-kvm|sol|nmi</code></td><td>Gestion d'Intel AMT (voir plus bas)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 style="margin-top:28px">Boucle de travail pour une IA</h3>
+      <ol class="steps">
+        <li><code>kvm.py state</code> : la machine est-elle allumée, le clavier est-il énuméré ?</li>
+        <li><code>kvm.py snap</code>, puis lire l'image : écran bleu, BIOS, bureau ou écran noir ?</li>
+        <li>Agir avec <code>key</code>, <code>type</code>, <code>click</code>, <code>power</code> ou <code>reset</code>, avec <code>--then-snap 1</code> pour voir le résultat.</li>
+        <li>Figé ? <code>kvm.py alive</code>. Pas de réponse : <code>power force-off</code>, puis <code>power on</code>.</li>
+        <li>Démarrer sur la clé Ventoy, copier <code>MEMORY.DMP</code> vers le PC propre et lancer <code>kd -z &lt;dump&gt; -c "!analyze -v; q"</code>.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="amt">
+    <div class="wrap">
+      <h2>Intel AMT : pas besoin d'Arduino sur un PC vPro</h2>
+      <p class="sub">Sur un PC d'entreprise vPro (Dell OptiPlex 7050 à 7070, HP EliteDesk 800 G3 à G5, Lenovo ThinkCentre M910/M920), le moteur de gestion Intel est lui-même un KVM réseau. <code>amt.py</code> le pilote avec la seule bibliothèque standard de Python.</p>
+      <div class="grid">
+        <div class="card"><h3>Client VNC intégré</h3><p>KVM par le port de redirection d'AMT ou le port 5900, en Python pur : écran, clavier et souris, BIOS compris.</p></div>
+        <div class="card"><h3>Alimentation par WS-Management</h3><p>Allumer, éteindre proprement ou de force, reset, et une <strong>NMI</strong> qui transforme un blocage complet en écran bleu avec vidage mémoire.</p></div>
+        <div class="card"><h3>Serial-over-LAN</h3><p>Console SAC de Windows quand le bureau est figé, et pont TCP pour PuTTY ou le débogueur noyau.</p></div>
+        <div class="card"><h3>Mode hybride</h3><p>Un Arduino branché en plus est détecté : il prend le clavier et la souris, AMT garde l'alimentation et l'écran. Une image AMT noire bascule sur la carte de capture.</p></div>
+      </div>
+<pre class="block" style="margin-top:16px">set KVM_AMT_HOST=192.168.1.50
+set KVM_AMT_PASS=&lt;mot de passe du MEBx&gt;
+python kvm.py amt info            <span style="color:var(--code-dim)"># version, alimentation, mode, KVM, consentement</span>
+python kvm.py amt setup-kvm       <span style="color:var(--code-dim)"># active KVM + SOL, enlève le consentement (une fois)</span>
+python kvm.py snap                <span style="color:var(--code-dim)"># capture par AMT</span>
+python kvm.py amt sol --read 3 --send "\r"</pre>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Limites</h2>
+      <p class="sub">Pas de clé USB virtuelle (le 16U2 n'a que 16 Ko de flash) : il faut une vraie clé Ventoy et un partage réseau. Pas d'accès par Internet : le PC propre est le contrôleur et se trouve à côté de la cible. La partie AMT est testée contre le serveur VNC de QEMU et de faux serveurs AMT, pas encore sur un vrai PC vPro.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Arduino-KVM · MIT · <a href="https://github.com/EGKrb/arduino-kvm">github.com/EGKrb/arduino-kvm</a></span>
+    <span>Firmware compilé avec <a href="https://github.com/NicoHood/HID">HID-Project</a> et <a href="https://github.com/PaulStoffregen/AltSoftSerial">AltSoftSerial</a></span>
+  </div>
+</footer>
+</body>
+</html>
